@@ -62,7 +62,7 @@ label { font-size: 12px; font-weight: 600; }
 
 /* Inbox panel */
 .inbox { display: flex; flex-direction: column; gap: 22px; }
-.body > .inbox { width: 300px; flex: none; overflow-y: auto; } /* the desktop's panel; the phone's drawer scrolls on its own */
+.body > .inbox { width: 312px; flex: none; overflow-y: auto; padding-right: 12px; } /* the desktop's panel; the phone's drawer scrolls on its own. The padding keeps cards clear of scrollbars drawn over the content */
 .body > .inbox.drop-here { outline: 2px solid var(--accent); outline-offset: 4px; } /* a day task dropped here goes back to the plain inbox */
 .inbox h2 { margin: 0; display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
 .count { font: 400 12px var(--mono); color: var(--muted); }
