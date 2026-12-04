@@ -43,5 +43,6 @@ export const api = {
   deleteEntry: (id: number) => request<void>('DELETE', `/api/entries/${id}`),
   routines: () => request<Routine[]>('GET', '/api/routines'),
   createRoutine: (routine: NewRoutine) => request<Routine>('POST', '/api/routines', routine),
+  updateRoutine: (id: number, routine: NewRoutine) => request<Routine>('PATCH', `/api/routines/${id}`, routine),
   deleteRoutine: (id: number) => request<void>('DELETE', `/api/routines/${id}`),
 };

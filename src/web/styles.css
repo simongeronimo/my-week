@@ -65,10 +65,11 @@ label { font-size: 12px; font-weight: 600; }
 .body > .inbox { width: 312px; flex: none; overflow-y: auto; padding-right: 12px; } /* the desktop's panel; the phone's drawer scrolls on its own. The padding keeps cards clear of scrollbars drawn over the content */
 .body > .inbox.drop-here { outline: 2px solid var(--accent); outline-offset: 4px; } /* a day task dropped here goes back to the plain inbox */
 .inbox h2 { margin: 0; display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.let-go { align-self: flex-start; height: 30px; margin-bottom: 8px; font-size: 13px; }
 .count { font: 400 12px var(--mono); color: var(--muted); }
 .hint { margin: 4px 0 8px; font-size: 12px; color: var(--muted); }
 .quick-add { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--paper); }
-.inbox .quick-add, .routine-form { border: 1px solid var(--ink); border-radius: var(--radius); } /* in a dialog or sheet, the dialog is the box */
+.inbox .quick-add, .page > .routine-form { border: 1px solid var(--ink); border-radius: var(--radius); } /* in a dialog or sheet, the dialog is the box */
 .add-desc { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 500; cursor: pointer; }
 .desc { font-size: 12px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a description's first line under a title */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { all, openDb } from './db.ts';
 import type { DB } from './db.ts';
-import { createEntry, createRoutine, dayLog, deleteEntry, deleteRoutine, getWeek, updateEntry } from './week.ts';
+import { createEntry, createRoutine, dayLog, deleteEntry, deleteRoutine, getWeek, updateEntry, updateRoutine } from './week.ts';
 import type { Entry, WeekView } from '../shared/types.ts';
 
 const MONDAY = '2026-11-23';
@@ -114,9 +114,9 @@ test('the habits list runs from this Monday to the end of the shown week, or to 
   assert.deepEqual(habitDays(getWeek(db, '2026-11-16', WEDNESDAY_AFTERNOON)), ['Read 2026-11-25']);
 });
 
-test('a placed habit leaves the list, goes overdue like a task, and comes back with the inbox button', () => {
+test('a placed habit that carries over leaves the list, goes overdue like a task, and comes back with the inbox button', () => {
   const db = openDb(':memory:');
-  createRoutine(db, habit('Gaming', 0), WEDNESDAY_AFTERNOON);
+  createRoutine(db, habit('Gaming', 1), WEDNESDAY_AFTERNOON);
   const copy = getWeek(db, MONDAY, WEDNESDAY_AFTERNOON).habits[0];
   updateEntry(db, copy.id, { start: '2026-11-25T21:00' }, WEDNESDAY_AFTERNOON);
   let week = getWeek(db, MONDAY, WEDNESDAY_AFTERNOON);
@@ -228,4 +228,56 @@ test('the day log lists a day as bullet journal lines, the ones without a time f
     '',
   ].join('\n'));
   assert.throws(() => dayLog(db, '2026-11-31'), /day/);
+});
+
+test('a missed routine task stays off Overdue, unless it is a placed habit that carries over', () => {
+  const db = openDb(':memory:');
+  createRoutine(db, { kind: 'task', title: 'Gym', days: 'MTWTF..', at: '07:00', duration: 60 }, LAST_FRIDAY);
+  createRoutine(db, habit('Stretch', 0), LAST_FRIDAY);
+  createRoutine(db, habit('Gaming', 1), LAST_FRIDAY);
+  const week = getWeek(db, MONDAY, LAST_FRIDAY);
+  const placeMonday = (title: string) => updateEntry(db, week.habits.find((e) => e.title === title && e.day === MONDAY)!.id, { start: '2026-11-23T21:00' }, LAST_FRIDAY);
+  placeMonday('Stretch');
+  placeMonday('Gaming');
+  createEntry(db, { kind: 'task', title: 'Call the bank', start: '2026-11-24T09:00', duration: 30 });
+  assert.deepEqual(titles(getWeek(db, MONDAY, WEDNESDAY_AFTERNOON).unfinished), ['Gaming', 'Call the bank']);
+  assert.equal(starts(db, 'Gym').length, 5); // the missed ones still show on their days
+});
+
+const gym = { kind: 'task', title: 'Gym', days: 'MTWTF..', at: '07:00', duration: 60 };
+const timed = (db: DB) => getWeek(db, MONDAY, WEDNESDAY_AFTERNOON).entries.map((e) => `${e.title} ${e.start} ${e.status}`);
+
+test('editing a routine changes its copies from now on, and keeps past and ticked ones', () => {
+  const db = openDb(':memory:');
+  const routine = createRoutine(db, gym, LAST_FRIDAY);
+  getWeek(db, MONDAY, LAST_FRIDAY);
+  updateEntry(db, getWeek(db, MONDAY, LAST_FRIDAY).entries[1].id, { status: 'done' }, WEDNESDAY_AFTERNOON); // Tuesday's
+  const edited = updateRoutine(db, routine.id, { title: 'Run', at: '18:00' }, WEDNESDAY_AFTERNOON);
+  assert.equal(edited.title, 'Run');
+  assert.deepEqual(timed(db), [
+    'Gym 2026-11-23T07:00 open',
+    'Gym 2026-11-24T07:00 done',
+    'Gym 2026-11-25T07:00 open', // this morning's copy stays, and Wednesday gets no second one
+    'Run 2026-11-26T18:00 open',
+    'Run 2026-11-27T18:00 open',
+  ]);
+});
+
+test('editing a habit leaves a copy ticked today alone, without adding another', () => {
+  const db = openDb(':memory:');
+  const routine = createRoutine(db, habit('Skin care', 0), LAST_FRIDAY);
+  const today = getWeek(db, MONDAY, LAST_FRIDAY).habits.find((e) => e.day === '2026-11-25')!;
+  updateEntry(db, today.id, { status: 'done' }, WEDNESDAY_AFTERNOON);
+  updateRoutine(db, routine.id, { title: 'Skincare' }, WEDNESDAY_AFTERNOON);
+  assert.deepEqual(habitDays(getWeek(db, MONDAY, WEDNESDAY_AFTERNOON)), [
+    'Skincare 2026-11-26', 'Skincare 2026-11-27', 'Skincare 2026-11-28', 'Skincare 2026-11-29',
+  ]);
+});
+
+test('editing a routine that does not exist, or with nothing to change, is an error', () => {
+  const db = openDb(':memory:');
+  assert.throws(() => updateRoutine(db, 99, { title: 'X' }, WEDNESDAY_AFTERNOON), { status: 404 });
+  const routine = createRoutine(db, gym, LAST_FRIDAY);
+  assert.throws(() => updateRoutine(db, routine.id, {}, WEDNESDAY_AFTERNOON), { status: 400 });
+  assert.throws(() => updateRoutine(db, routine.id, { kind: 'event', at: null }, WEDNESDAY_AFTERNOON), /CHECK constraint failed/);
 });

@@ -58,7 +58,7 @@ It has three users:
 
 1. A phone today page at `/today` showing now, next, and later today. It lets you tick a task, send it back to the inbox, move it with the phone's own date and time picker, and quick-add a task.
 2. Phone inbox and overdue lists at `/inbox`.
-3. A routines page at `/routines` with a list and a form. Editing a routine deletes it and creates it again.
+3. A routines page at `/routines` with a list and a form. Clicking a routine opens the same form in a dialog to edit it.
 4. The calendar feed at `/calendar.ics`.
 5. The agent token and the agent guide at `/api/guide`.
 
@@ -112,6 +112,12 @@ All six ship together as 0.7.0.
 
 1. **Copy for Obsidian.** my-week stays a week planner, and the bullet journal (daily notes, collections, reflection) lives in Obsidian. The one link between them is a Copy for Obsidian button under the day on the Today page. It copies the day as Markdown to paste into a daily note: a `## Wed 25 Nov` heading, then one line per entry. A ticked task is `- [x]`, an open one `- [ ]`, a thrown away entry `- [-]` and an event `- o`. Things without a time come first, like on the Today page, then the rest in time order with the time in front. Open tasks stay `[ ]`, because deciding what moves happens at the review. The button copies instead of writing into the vault, so the container needs no access to it and nothing writes over a note that is open.
 2. **Data.** `GET /api/log?day=YYYY-MM-DD` returns that text as `text/markdown`, for today when `day` is left out, and a bad day gets a `400`. It lists entries that start on that day, and unplaced ones whose `day` is that day, in any status. The Today page fetches it along with the week, because an iPhone only copies straight from a tap, not after waiting on a request.
+
+### Added on 4 December
+
+1. **Missed routine tasks stay off Overdue.** A week without opening the app used to leave a card in Overdue for every routine task on every day. Now a missed routine copy stays on its day in the grid, where it can still be ticked. See rule 7.
+2. **Let go of all.** The Overdue section, on the desktop panel and the phone inbox, has a "Let go of all" button. After a confirm it sets every overdue task to `cancelled`, which strikes them out without deleting them, and they show as `- [-]` in the Obsidian copy. One Ctrl+Z on the desktop reopens them all. This is the bullet journal habit of not catching up after a gap.
+3. **Editing routines.** Clicking a routine on the routines page opens its form in a dialog. Changes reach its copies from now on. See rule 4.
 
 ### Later list (left out on purpose)
 
@@ -212,10 +218,10 @@ ORDER BY start;
 1. **Filling a week.** Any request that reads week W (the week view, the feed, the agent) checks `filled_weeks` first. If W is missing, one transaction inserts a copy of every routine on each matching day of W from now onward, then inserts W into `filled_weeks`. Past days get no copies, so browsing an old week never fills Overdue with routine tasks. A copy you delete later stays deleted, because W is already marked as filled. The code has a `ponytail:` comment saying that a GET request writes to the database here.
 2. **Creating a routine.** The server inserts the routine, then adds its copies to every filled week, but only for days from now onward.
 3. **Deleting a routine.** The server deletes the routine's open copies that start after now. Past copies stay, and `ON DELETE SET NULL` clears their `routine_id`.
-4. **Editing a routine.** Editing means deleting the routine and creating it again, so it follows rules 2 and 3.
+4. **Editing a routine.** `PATCH /api/routines/:id` deletes the routine's open copies as rule 3 does, updates the routine, and adds its copies to filled weeks from now on as rule 2 does. The routine keeps its id. A day that already has a copy of the routine keeps it and gets no second one, so a copy ticked, thrown away or already past today stays as it was. A copy moved by hand to a later time goes back to the routine's time.
 5. **Migration.** When a `PATCH` moves an open (unticked) task off its day, to another day or to the inbox, and that task's old end had already passed, the server adds 1 to `migrations`. A later time on the same day doesn't count. For a day task without a time, "passed" means its day is before today, and its day is the day it leaves. A placed day task or habit copy sent back to its own day's list stays on that day, so it doesn't count either. The server applies the rule, so the desktop, the phone, and the agent all count the same way.
 6. **Back to inbox.** This sets `start` to empty and keeps `duration`. A ticked task also goes back to `open`, because otherwise it would match no list and vanish. Only tasks can do it. For an event, the `CHECK` constraint rejects the change with a `400`.
-7. **Overdue.** Overdue isn't stored. A task is overdue when it shows up in the `unfinished` query.
+7. **Overdue.** Overdue isn't stored. A task is overdue when it shows up in the `unfinished` query. A routine copy whose time passes without a tick stays on its day and doesn't go to Overdue, since the routine brings another one. The exception is a placed habit copy whose habit carries over.
 
 ## Screens
 
@@ -285,7 +291,7 @@ The app has a web manifest with scope `/`, so the home screen app keeps every pa
 
 ### Routines page (`/routines`, milestone 2)
 
-This page lists routines, each with a Delete button, above a form for kind, title, days (seven toggles), time, and duration. "Any time" instead of a time makes a habit, which also gets a Carry over choice. Edit means delete and create.
+This page lists routines, each with a Delete button, above a form for kind, title, days (seven toggles), time, and duration. "Any time" instead of a time makes a habit, which also gets a Carry over choice. Clicking a routine opens the same form, filled in, in a dialog with Cancel and Save changes.
 
 ### Routines in milestone 1
 
@@ -319,6 +325,7 @@ Every route under `/api` requires `Authorization: Bearer <token>`. Request and r
 | `DELETE /api/entries/:id` | Returns `204`. |
 | `GET /api/routines` | Returns all routines. |
 | `POST /api/routines` | Takes `{ kind, title, days, at, duration }`, and optionally `carry` (0 or 1). `at: null` or no `at` makes a habit, which must be a task. Fills copies (rule 2) and returns `201`. |
+| `PATCH /api/routines/:id` | Takes any of the fields `POST` takes, applies rule 4, and returns `200` with the routine. |
 | `DELETE /api/routines/:id` | Removes future open copies and a habit's unplaced copies (rule 3), and returns `204`. |
 | `GET /api/guide` | Returns `docs/agent-api.md` as `text/markdown`. |
 | `GET /calendar.ics?token=…` | Returns the feed. It uses `FEED_TOKEN` in the URL instead of a header. |

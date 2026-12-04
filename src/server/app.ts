@@ -5,7 +5,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DB } from './db.ts';
-import { HttpError, createEntry, createRoutine, dayLog, deleteEntry, deleteRoutine, getWeek, listRoutines, updateEntry } from './week.ts';
+import { HttpError, createEntry, createRoutine, dayLog, deleteEntry, deleteRoutine, getWeek, listRoutines, updateEntry, updateRoutine } from './week.ts';
 import { toIcs } from './ics.ts';
 import { addDays, isMonday, localNow, mondayOf } from '../shared/time.ts';
 
@@ -92,6 +92,7 @@ export function createApp({ db, appToken, agentToken, feedToken, timeZone, distD
   });
   app.get('/api/routines', (c) => c.json(listRoutines(db)));
   app.post('/api/routines', async (c) => c.json(createRoutine(db, await jsonBody(c), now()), 201));
+  app.patch('/api/routines/:id', async (c) => c.json(updateRoutine(db, idParam(c), await jsonBody(c), now())));
   app.delete('/api/routines/:id', (c) => {
     deleteRoutine(db, idParam(c), now());
     return c.body(null, 204);

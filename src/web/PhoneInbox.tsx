@@ -3,6 +3,7 @@ import type { Entry, WeekView } from '../shared/types.ts';
 import { formatDuration, mondayOf } from '../shared/time.ts';
 import { firstLine, habitsFor, itemMeta } from './block.ts';
 import { api } from './api.ts';
+import { LetGo } from './InboxPanel.tsx';
 import { ErrorBanner, browserNow, useErrors, useReloadOnShow, useSave } from './page.tsx';
 import type { Save } from './page.tsx';
 
@@ -33,6 +34,7 @@ export function PhoneInbox({ onAuthError }: { onAuthError: () => void }) {
       {unfinished.length > 0 && (
         <section>
           <h2 className="sh">Overdue <span>{unfinished.length}</span></h2>
+          <LetGo entries={unfinished} save={save} />
           <ul className="rows">{unfinished.map((e) => <InboxLine key={e.id} entry={e} unfinished save={save} />)}</ul>
         </section>
       )}

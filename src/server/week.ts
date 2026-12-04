@@ -60,6 +60,8 @@ function insertCopies(db: DB, routine: Routine, monday: string, from: string): v
     const day = addDays(monday, i);
     const start = routine.at === null ? null : `${day}T${routine.at}`;
     if (start === null ? day < from.slice(0, 10) : start < from) continue;
+    // After an edit, a day keeps the copy it has, whether ticked, thrown away or already past
+    if (one(db, 'SELECT 1 FROM entries WHERE routine_id = ? AND coalesce(day, substr(start, 1, 10)) = ?', [routine.id, day])) continue;
     run(db, 'INSERT INTO entries (kind, title, start, duration, routine_id, day) VALUES (?, ?, ?, ?, ?, ?)', [
       routine.kind, routine.title, start, routine.duration, routine.id, start === null ? day : null,
     ]);
@@ -101,7 +103,9 @@ export function getWeek(db: DB, monday: string, now: string): WeekView {
       db,
       `SELECT * FROM entries
        WHERE kind = 'task' AND status = 'open' AND (
-         (start IS NOT NULL AND strftime('%Y-%m-%dT%H:%M', start, '+' || duration || ' minutes') <= ?)
+         (start IS NOT NULL AND strftime('%Y-%m-%dT%H:%M', start, '+' || duration || ' minutes') <= ?
+           -- a missed routine copy stays on its day, since the routine brings another, unless it's a habit that carries over
+           AND (routine_id IS NULL OR routine_id IN (SELECT id FROM routines WHERE carry = 1)))
          OR (start IS NULL AND routine_id IS NULL AND day < ?))
        ORDER BY coalesce(start, day)`,
       [now, today],
@@ -117,21 +121,44 @@ export function listRoutines(db: DB): Routine[] {
   return all<Routine>(db, 'SELECT * FROM routines ORDER BY at NULLS LAST, id'); // habits after the timed routines
 }
 
+function addToFilledWeeks(db: DB, routine: Routine, now: string): void {
+  const weeks = all<{ monday: string }>(db, 'SELECT monday FROM filled_weeks WHERE monday >= ?', [mondayOf(now)]);
+  for (const week of weeks) insertCopies(db, routine, week.monday, now);
+}
+
+/** Future open copies, and a habit's unplaced ones. Past and ticked copies stay. */
+function deleteOpenCopies(db: DB, id: number, now: string): void {
+  run(db, "DELETE FROM entries WHERE routine_id = ? AND status = 'open' AND (start > ? OR start IS NULL)", [id, now]);
+}
+
 /** Rule 2: a new routine also lands in weeks that are already filled, from now on. */
 export function createRoutine(db: DB, body: unknown, now: string): Routine {
   const row = pick(body, ROUTINE_FIELDS);
   return transaction(db, () => {
     const routine = insert<Routine>(db, 'routines', row);
-    const weeks = all<{ monday: string }>(db, 'SELECT monday FROM filled_weeks WHERE monday >= ?', [mondayOf(now)]);
-    for (const week of weeks) insertCopies(db, routine, week.monday, now);
+    addToFilledWeeks(db, routine, now);
     return routine;
   });
 }
 
-/** Rule 3: future open copies go, and so do a habit's unplaced ones. Past copies stay, and ON DELETE SET NULL clears their routine_id. */
+/** Rule 4: an edit replaces the routine's open copies from now on, as if it were deleted and added again, and keeps its id. */
+export function updateRoutine(db: DB, id: number, body: unknown, now: string): Routine {
+  const changes = pick(body, ROUTINE_FIELDS);
+  if (Object.keys(changes).length === 0) throw new HttpError(400, 'Body is empty');
+  return transaction(db, () => {
+    deleteOpenCopies(db, id, now);
+    const sets = Object.keys(changes).map((c) => `${c} = :${c}`).join(', ');
+    const routine = one<Routine>(db, `UPDATE routines SET ${sets} WHERE id = :id RETURNING *`, { ...changes, id });
+    if (!routine) throw new HttpError(404, `No routine with id ${id}`);
+    addToFilledWeeks(db, routine, now);
+    return routine;
+  });
+}
+
+/** Rule 3: the open copies go, and ON DELETE SET NULL clears routine_id on the ones that stay. */
 export function deleteRoutine(db: DB, id: number, now: string): void {
   transaction(db, () => {
-    run(db, "DELETE FROM entries WHERE routine_id = ? AND status = 'open' AND (start > ? OR start IS NULL)", [id, now]);
+    deleteOpenCopies(db, id, now);
     if (run(db, 'DELETE FROM routines WHERE id = ?', [id]) === 0) throw new HttpError(404, `No routine with id ${id}`);
   });
 }

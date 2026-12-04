@@ -61,3 +61,13 @@ test('the day log comes back as Markdown, for today when no day is given', async
   assert.equal((await send('GET', '/api/log')).status, 200);
   assert.equal((await send('GET', '/api/log?day=abc')).status, 400);
 });
+
+test('a routine can be edited, and a bad edit gets a 400', async () => {
+  const { send } = setup();
+  const routine = (await (await send('POST', '/api/routines', { kind: 'event', title: 'Work', days: 'MTWTF..', at: '08:00', duration: 540 })).json()) as { id: number };
+  const res = await send('PATCH', `/api/routines/${routine.id}`, { title: 'Office', at: '09:00' });
+  assert.equal(res.status, 200);
+  assert.equal(((await res.json()) as { at: string }).at, '09:00');
+  assert.equal((await send('PATCH', `/api/routines/${routine.id}`, { at: null })).status, 400); // only a task may have no time
+  assert.equal((await send('PATCH', '/api/routines/999', { title: 'X' })).status, 404);
+});

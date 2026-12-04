@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Draggable } from '@fullcalendar/interaction';
-import type { Entry, WeekView } from '../shared/types.ts';
+import type { Entry, Status, WeekView } from '../shared/types.ts';
 import { formatDuration, parseDuration } from '../shared/time.ts';
 import { firstLine, habitsFor, itemMeta } from './block.ts';
+import { api } from './api.ts';
 import { addEntry, browserNow } from './page.tsx';
 import type { Save } from './page.tsx';
 
@@ -41,6 +42,7 @@ export function InboxPanel({ week, save, onOpen }: Props) {
         <section>
           <h2>Overdue <span className="count">{unfinished.length}</span></h2>
           <p className="hint">Time passed without a tick. Drag it to a new time, or open it to tick or delete it.</p>
+          <LetGo entries={unfinished} save={save} />
           <ul className="list">
             {unfinished.map((entry) => <Item key={entry.id} entry={entry} unfinished today={today} onOpen={onOpen} />)}
           </ul>
@@ -63,6 +65,24 @@ export function InboxPanel({ week, save, onOpen }: Props) {
         </ul>
       </section>
     </aside>
+  );
+}
+
+/** Strikes out every overdue task at once, for coming back after a gap without catching up. Ctrl+Z brings them back. */
+export function LetGo({ entries, save }: { entries: Entry[]; save: Save }) {
+  return (
+    <button
+      type="button"
+      className="btn let-go"
+      onClick={() => {
+        const n = entries.length;
+        if (!window.confirm(`Let go of ${n} overdue ${n === 1 ? 'task' : 'tasks'}? They get struck out, not deleted.`)) return;
+        const all = (status: Status) => Promise.all(entries.map((e) => api.updateEntry(e.id, { status })));
+        save(all('cancelled'), undefined, () => all('open'));
+      }}
+    >
+      Let go of all
+    </button>
   );
 }
 
