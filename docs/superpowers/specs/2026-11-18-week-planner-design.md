@@ -227,7 +227,7 @@ ORDER BY start;
 
 ### Visual direction A, "Dot grid"
 
-- **Fonts.** Geist for text and Geist Mono for times and signifiers. Both are self-hosted as woff2 files in `src/web/fonts` under the SIL Open Font License, so the app never calls Google Fonts.
+- **Fonts.** Hack for everything, the font the Hack Nerd Font is built from. The Nerd Font only adds terminal icons, which the app doesn't use, at about ten times the size. Its regular, bold, italic and bold italic woff2 files are self-hosted in `src/web/fonts` under Hack's MIT license, so the app never calls Google Fonts. Hack has no 500 or 600 weight, so 500 shows as regular and 600 as bold.
 - **Colors.** Light mode only in v1. These are CSS variables on `:root`.
 
   | Token | Value | Use |
@@ -404,7 +404,7 @@ my-week/
   src/server/ics.ts         calendar feed text
   src/server/*.test.ts      tests for node --test
   src/web/                  React app built by Vite (planner, today, inbox, routines)
-  src/web/fonts/            Geist and Geist Mono woff2 files
+  src/web/fonts/            Hack woff2 files
   src/shared/time.ts        date and time helpers shared by server and web
   migrations/001_init.sql
   docs/agent-api.md
